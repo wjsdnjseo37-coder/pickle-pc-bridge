@@ -11,7 +11,21 @@ from collections import defaultdict, deque
 
 from fastapi import HTTPException, Request
 
+# Two ways to hold the shared key on the server:
+#   BRIDGE_API_KEY         the key itself (Render env var, never in the repo)
+#   BRIDGE_API_KEY_SHA256  only its SHA-256 hex digest. The digest is not a
+#                          secret for a 32-byte random key, so it can sit in a
+#                          public env var / repo; the key itself never reaches
+#                          the server's configuration.
 API_KEY = os.environ.get("BRIDGE_API_KEY", "").strip()
+API_KEY_SHA256 = os.environ.get("BRIDGE_API_KEY_SHA256", "").strip().lower()
+CONFIGURED = bool(API_KEY or API_KEY_SHA256)
+
+# Used to sign the reply-page cookie. With a plain key it is secret; with the
+# digest it is not, which is acceptable: the cookie only binds a submission to
+# the reply token, and whoever holds that token can already answer.
+SIGNING_KEY = API_KEY or API_KEY_SHA256 or "unconfigured"
+
 COOKIE_NAME = "bridge_reply"
 RATE_LIMIT_MAX_FAILS = 20          # failed auth attempts per IP per window
 RATE_LIMIT_WINDOW = 300.0          # seconds
@@ -55,12 +69,20 @@ def _extract_key(request: Request) -> str:
     return request.headers.get("x-bridge-key", "").strip()
 
 
+def key_matches(candidate: str) -> bool:
+    if not candidate:
+        return False
+    if API_KEY:
+        return hmac.compare_digest(candidate, API_KEY)
+    digest = hashlib.sha256(candidate.encode("utf-8")).hexdigest()
+    return hmac.compare_digest(digest, API_KEY_SHA256)
+
+
 def require_auth(request: Request) -> None:
     """FastAPI dependency: every /api/* call needs the shared key."""
-    if not API_KEY:
-        raise HTTPException(status_code=503, detail="server is missing BRIDGE_API_KEY")
-    key = _extract_key(request)
-    if key and hmac.compare_digest(key, API_KEY):
+    if not CONFIGURED:
+        raise HTTPException(status_code=503, detail="server is missing the bridge key")
+    if key_matches(_extract_key(request)):
         return
     ip = _client_ip(request)
     if not _hit(_fails, ip, RATE_LIMIT_WINDOW, RATE_LIMIT_MAX_FAILS):
@@ -76,19 +98,15 @@ def reply_post_allowed(request: Request) -> bool:
     return _hit(_posts, _client_ip(request), REPLY_POST_WINDOW, REPLY_POST_MAX)
 
 
-# --------------------------------------------------------------------------- reply link cookie
-# The link itself is the capability. The cookie binds a submission to the browser
-# that opened the page, so another site cannot post a reply to a forwarded link.
-
-def _cookie_value(token: str) -> str:
-    return hmac.new(API_KEY.encode("utf-8"), ("reply:" + token).encode("utf-8"),
+def cookie_value(token: str) -> str:
+    return hmac.new(SIGNING_KEY.encode("utf-8"), ("reply:" + token).encode("utf-8"),
                     hashlib.sha256).hexdigest()
 
 
 def set_reply_cookie(response, token: str) -> None:
     response.set_cookie(
         COOKIE_NAME,
-        _cookie_value(token),
+        cookie_value(token),
         max_age=24 * 3600,
         httponly=True,
         samesite="lax",
@@ -101,7 +119,7 @@ def cookie_matches(request: Request, token: str) -> bool:
     sent = request.cookies.get(COOKIE_NAME, "")
     if not sent:
         return False
-    return hmac.compare_digest(sent, _cookie_value(token))
+    return hmac.compare_digest(sent, cookie_value(token))
 
 
 def mask_token_in_path(path: str) -> str:

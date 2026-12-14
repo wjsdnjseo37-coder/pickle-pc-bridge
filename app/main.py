@@ -44,8 +44,9 @@ log = logging.getLogger("bridge")
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     store.init_db()
-    if not security.API_KEY:
-        log.error("BRIDGE_API_KEY is not set: every /api call will be refused")
+    if not security.CONFIGURED:
+        log.error("no bridge key configured (BRIDGE_API_KEY or BRIDGE_API_KEY_SHA256): "
+                  "every /api call will be refused")
     if not store.DATA_DIR.startswith("/var/"):
         log.warning(
             "DATA_DIR=%s is not a persistent disk. On Render's free plan the "

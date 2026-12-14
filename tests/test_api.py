@@ -217,6 +217,20 @@ def test_expired_link_shows_expired(client):
     assert client.get("/api/inbox", headers=AUTH).json()["count"] == 0
 
 
+def test_sha256_key_mode(client, monkeypatch):
+    import hashlib
+    secret = "hash-mode-secret-key"
+    digest = hashlib.sha256(secret.encode()).hexdigest()
+    monkeypatch.setattr(security, "API_KEY", "")
+    monkeypatch.setattr(security, "API_KEY_SHA256", digest)
+    monkeypatch.setattr(security, "CONFIGURED", True)
+    monkeypatch.setattr(security, "SIGNING_KEY", digest)
+    assert client.get("/api/inbox",
+                      headers={"Authorization": f"Bearer {secret}"}).status_code == 200
+    assert client.get("/api/inbox",
+                      headers={"Authorization": "Bearer nope"}).status_code == 401
+
+
 def test_reply_page_post_is_rate_limited(client):
     created = make_request(client).json()
     path = created["reply_url"].split("testserver")[1]
