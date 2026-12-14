@@ -38,10 +38,11 @@ _lock = threading.Lock()
 
 
 def _client_ip(request: Request) -> str:
-    # Render terminates TLS in front of the app; the first entry is the caller.
+    # Render's edge appends the caller to X-Forwarded-For, so the last entry is the one
+    # we can trust; the earlier entries can be written by the caller.
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded:
-        return forwarded.split(",")[0].strip()[:64]
+        return forwarded.split(",")[-1].strip()[:64]
     return (request.client.host if request.client else "unknown")[:64]
 
 

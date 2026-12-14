@@ -67,6 +67,17 @@ app = FastAPI(
 )
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
+MAX_BODY_BYTES = 64 * 1024
+
+
+@app.middleware("http")
+async def limit_body(request: Request, call_next):
+    """Refuse oversized bodies before they are read into memory (512MB free instance)."""
+    length = request.headers.get("content-length")
+    if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
+        return JSONResponse({"ok": False, "error": "body too large"}, status_code=413)
+    return await call_next(request)
+
 
 
 @app.middleware("http")

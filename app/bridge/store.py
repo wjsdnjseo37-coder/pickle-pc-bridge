@@ -22,6 +22,9 @@ MAX_TITLE = 200
 MAX_BODY = 8000
 MAX_REPLY = 8000
 
+# 오래된 기록은 지웁니다(0이면 보관). 무료 플랜에서는 어차피 재시작 때 비워집니다.
+RETENTION_DAYS = int(os.environ.get("RETENTION_DAYS", "30") or 30)
+
 MIN_TTL_MINUTES = 15
 MAX_TTL_MINUTES = 1440
 DEFAULT_TTL_MINUTES = 60
@@ -136,11 +139,15 @@ def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
 
 
 def _sweep(conn: sqlite3.Connection) -> None:
-    """Mark open requests whose reply link has run out as expired."""
+    """Mark open requests whose reply link has run out as expired, and drop old rows."""
     conn.execute(
         "UPDATE requests SET status = ? WHERE status = ? AND expires_at <= ?",
         (STATUS_EXPIRED, STATUS_OPEN, iso(now())),
     )
+    if RETENTION_DAYS > 0:
+        cutoff = iso(now() - timedelta(days=RETENTION_DAYS))
+        conn.execute("DELETE FROM requests WHERE created_at < ?", (cutoff,))
+        conn.execute("DELETE FROM events WHERE created_at < ?", (cutoff,))
 
 
 # --------------------------------------------------------------------------- writes

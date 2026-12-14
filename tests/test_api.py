@@ -231,6 +231,29 @@ def test_sha256_key_mode(client, monkeypatch):
                       headers={"Authorization": "Bearer nope"}).status_code == 401
 
 
+def test_ip_uses_last_forwarded_entry():
+    from starlette.requests import Request as SRequest
+    scope = {"type": "http", "headers": [(b"x-forwarded-for", b"1.2.3.4, 9.9.9.9")],
+             "client": ("127.0.0.1", 1234)}
+    assert security._client_ip(SRequest(scope)) == "9.9.9.9"
+
+
+def test_oversized_body_is_refused(client):
+    big = "가" * 40000  # ~120KB in UTF-8
+    r = client.post("/api/requests", json={"title": "big", "body": big}, headers=AUTH)
+    assert r.status_code == 413
+
+
+def test_old_rows_are_dropped(client):
+    rid = make_request(client).json()["id"]
+    old = store.iso(store.now() - timedelta(days=40))
+    with store.connect() as conn:
+        conn.execute("UPDATE requests SET created_at = ?, expires_at = ? WHERE id = ?",
+                     (old, old, rid))
+    assert client.get("/api/requests", headers=AUTH).json()["count"] == 0
+    assert store.get_request(rid) is None
+
+
 def test_reply_page_post_is_rate_limited(client):
     created = make_request(client).json()
     path = created["reply_url"].split("testserver")[1]
