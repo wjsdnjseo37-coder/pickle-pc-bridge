@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "pickle-bridge": {
+      "command": "python3",
+      "args": ["/Users/내이름/pickle-pc-bridge/mcp_bridge.py"],
+      "env": {
+        "BRIDGE_URL": "https://pickle-pc-bridge.onrender.com",
+        "BRIDGE_API_KEY": "여기에_키"
+      }
+    }
+  }
+}

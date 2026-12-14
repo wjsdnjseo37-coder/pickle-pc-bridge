@@ -1,0 +1,18 @@
+# Render Blueprint — 대시보드에서 New > Blueprint 로 이 저장소를 고르면 그대로 만들어집니다.
+services:
+  - type: web
+    name: pickle-pc-bridge
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.6
+      - key: DATA_DIR
+        value: /tmp/pickle-pc-bridge
+      - key: BRIDGE_API_KEY
+        sync: false        # 대시보드에서 직접 입력 (저장소에는 절대 넣지 않음)

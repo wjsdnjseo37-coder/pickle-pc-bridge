@@ -1,0 +1,15 @@
+# secrets / local state
+.env
+*.db
+*.db-wal
+*.db-shm
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.idea/
+.vscode/
+.DS_Store
+*.pyc
+__pycache__/
+.pytest_cache/
